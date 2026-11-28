@@ -1,0 +1,41 @@
+# Dependabot: once a week (Monday morning, Eastern) it checks for newer
+# versions of this repo's packages and of the GitHub Actions the workflows use,
+# and opens a pull request for Mark to review. Small updates (minor and patch)
+# come together in one pull request; a big (major) update comes on its own,
+# because those can change how a package works. Each pull request runs the
+# Security checks like any other. Security fixes still arrive any day, from the
+# "Dependabot security updates" switch in GitHub settings — that switch is the
+# layer that matters most, and the weekly cron below is only routine bumps.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/New_York
+    open-pull-requests-limit: 3
+    labels: [dependencies]
+    commit-message:
+      prefix: 'deps'
+    groups:
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/New_York
+    open-pull-requests-limit: 2
+    labels: [dependencies]
+    commit-message:
+      prefix: 'ci'
+    groups:
+      actions-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
