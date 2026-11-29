@@ -1,0 +1,68 @@
+name: Security checks
+
+# This repo is PUBLIC, so unlike the private ones in this estate it also gets
+# GitHub's own secret scanning, push protection and CodeQL for free. Those are
+# not a reason to drop these two jobs -- npm audit covers dependencies, which
+# CodeQL does not, and gitleaks reads history that predates any scanning being
+# switched on -- but they should be turned on in Settings -> Code security
+# alongside this file. Push protection in particular refuses a secret at the
+# push, which is strictly better than gitleaks finding it afterwards.
+#
+# Every action is pinned to a commit SHA rather than a tag. A tag such as
+# `@v4` can be moved by whoever owns the action, so a tag-pinned workflow can
+# start running code nobody here chose; a SHA cannot be moved. The version in
+# the trailing comment is what that SHA is, so it stays readable. Dependabot's
+# github-actions block keeps the SHAs current.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 9 * * 1' # Mondays, scans the whole history for leaked keys
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the older run on it.
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  npm-audit:
+    name: Known-vulnerable packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      # Fails on moderate, high or critical problems in EVERY package, build-
+      # time ones included. StayTonight's own gate passes
+      # `--omit=dev --audit-level=high`, and both halves of that are holes:
+      # the build runs on Vercel holding the live environment variables, which
+      # is exactly why the npm supply-chain attacks that have mattered targeted
+      # build and dev packages, and most advisories are rated moderate.
+      - run: npm audit --audit-level=moderate
+
+  leaked-secrets:
+    name: Leaked keys and passwords
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # Held on the v2 line, which is the one already running green on
+      # StayTonight. v3.0.0 exists; its licence file is written for a paid
+      # commercial product and it is untested on these repos, so moving to it
+      # is a deliberate decision rather than part of this baseline.
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

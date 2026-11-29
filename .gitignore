@@ -1,1 +1,4 @@
 .vercel
+
+# Installed packages. Needed now that package-lock.json is committed.
+node_modules/
